@@ -18,7 +18,18 @@ const MAPPING = {
   'paperplane.fill': 'send',
   'chevron.left.forwardslash.chevron.right': 'code',
   'chevron.right': 'chevron-right',
-} as IconMapping;
+  'calendar.badge.checkmark': 'today',
+  'checkmark.circle': 'check-circle',
+  'chart.bar': 'bar-chart',
+  'gearshape': 'settings',
+  'plus': 'add',
+  'trash': 'delete',
+  'pencil': 'edit',
+  'bell': 'notifications',
+  'lock': 'lock',
+  'square.and.arrow.up': 'share',
+  'xmark': 'close',
+} as unknown as IconMapping;
 
 /**
  * An icon component that uses native SF Symbols on iOS, and Material Icons on Android and web.
