@@ -1,7 +1,6 @@
 import React from 'react';
 import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { HabitDot } from './HabitDot';
 import { CalendarDay } from '@/types/habit';
 import { useAppColors } from '@/hooks/use-app-colors';
 
@@ -13,6 +12,7 @@ interface DayCellProps {
 
 export function DayCell({ day, onDayPress, borderColor }: DayCellProps) {
   const colors = useAppColors();
+  const habits = day.habits.slice(0, 4);
 
   return (
     <TouchableOpacity
@@ -42,11 +42,28 @@ export function DayCell({ day, onDayPress, borderColor }: DayCellProps) {
         {day.dayNumber}
       </Text>
 
-      {day.habits.length > 0 && (
-        <View style={styles.dotsContainer}>
-          {day.habits.slice(0, 4).map((h, i) => (
-            <HabitDot key={h.habit.id} color={h.habit.color} status={h.status} size={7} index={i} />
-          ))}
+      {habits.length > 0 && (
+        <View style={styles.strips}>
+          {habits.map((h) => {
+            const completed = h.status === 'completed';
+            const missed    = h.status === 'missed';
+            const bgAlpha   = completed ? 'FF' : missed ? '55' : '22';
+            const textColor = completed ? '#fff' : h.habit.color;
+            const textOpacity = completed ? 1 : missed ? 0.85 : 0.5;
+            return (
+              <View
+                key={h.habit.id}
+                style={[styles.strip, { backgroundColor: h.habit.color + bgAlpha }]}
+              >
+                <Text
+                  style={[styles.stripLabel, { color: textColor, opacity: textOpacity }]}
+                  numberOfLines={1}
+                >
+                  {h.habit.name}
+                </Text>
+              </View>
+            );
+          })}
         </View>
       )}
     </TouchableOpacity>
@@ -57,8 +74,8 @@ const styles = StyleSheet.create({
   wrapper: {
     flex: 1,
     paddingTop: 4,
-    paddingHorizontal: 4,
-    paddingBottom: 4,
+    paddingHorizontal: 5,
+    paddingBottom: 6,
     justifyContent: 'space-between',
   },
   dateText: {
@@ -66,10 +83,18 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     textAlign: 'left',
   },
-  dotsContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+  strips: {
     gap: 2,
-    alignSelf: 'flex-start',
+  },
+  strip: {
+    borderRadius: 3,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    justifyContent: 'center',
+  },
+  stripLabel: {
+    fontSize: 7,
+    fontWeight: '700',
+    letterSpacing: 0.1,
   },
 });

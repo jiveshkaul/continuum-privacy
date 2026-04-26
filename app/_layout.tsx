@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useColorScheme as useSystemColorScheme } from 'react-native';
 import 'react-native-reanimated';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { HabitProvider } from '@/context/HabitContext';
 import { SettingsProvider, useSettings } from '@/context/SettingsContext';
@@ -25,6 +26,7 @@ function AppNavigator() {
     <ThemeProvider value={resolvedScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="settings" options={{ headerShown: false }} />
         <Stack.Screen
           name="modal"
           options={{ presentation: 'modal', headerShown: false }}
@@ -42,11 +44,13 @@ function AppNavigator() {
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <SettingsProvider>
-        <HabitProvider>
-          <AppNavigator />
-        </HabitProvider>
-      </SettingsProvider>
+      <SafeAreaProvider>
+        <SettingsProvider>
+          <HabitProvider>
+            <AppNavigator />
+          </HabitProvider>
+        </SettingsProvider>
+      </SafeAreaProvider>
     </GestureHandlerRootView>
   );
 }

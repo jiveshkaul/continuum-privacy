@@ -1,22 +1,22 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Animated,
   Dimensions,
   Modal,
-  SafeAreaView,
+  PanResponder,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { GestureDetector } from 'react-native-gesture-handler';
 import { useHabits } from '@/hooks/use-habits';
 import { useHabitContext } from '@/context/HabitContext';
 import { useStreak } from '@/hooks/use-streak';
 import { useSharing } from '@/hooks/use-sharing';
 import { useAppColors } from '@/hooks/use-app-colors';
-import { useTabSwipe } from '@/hooks/use-tab-swipe';
 import { YearHeatmap } from '@/components/progress/YearHeatmap';
 import { ShareCard } from '@/components/shared/ShareCard';
 import { EmptyState } from '@/components/shared/EmptyState';
@@ -31,7 +31,6 @@ const MONTHS_FULL = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
-const MONTHS_SHORT = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
 function toDateStr(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -57,42 +56,73 @@ function HabitStats({ habit, year }: StatsProps) {
     const today = new Date();
     const yearStart = new Date(year, 0, 1);
     const yearEnd = new Date(year, 11, 31);
+    // Count from habit creation date (not year start) so % reflects real usage
+    const habitCreated = new Date(habit.created_at);
+    const createdDay = new Date(habitCreated.getFullYear(), habitCreated.getMonth(), habitCreated.getDate());
+    const start = createdDay > yearStart ? createdDay : yearStart;
     const end = today < yearEnd ? today : yearEnd;
-    const totalDays = Math.max(
-      0,
-      Math.floor((end.getTime() - yearStart.getTime()) / 86400000) + 1
-    );
-    const yearStartStr = `${year}-01-01`;
+    if (start > end) return { completed: 0, totalDays: 0 };
+    const totalDays = Math.floor((end.getTime() - start.getTime()) / 86400000) + 1;
+    const startStr = toDateStr(start);
     const endStr = toDateStr(end);
     let completed = 0;
     entriesByDate.forEach((entries, date) => {
-      if (date >= yearStartStr && date <= endStr) {
+      if (date >= startStr && date <= endStr) {
         const e = entries.find((e) => e.habit_id === habit.id);
         if (e?.status === 'completed') completed++;
       }
     });
     return { completed, totalDays };
-  }, [habit.id, year, entriesByDate]);
+  }, [habit.id, habit.created_at, year, entriesByDate]);
 
   const pct = totalDays > 0 ? Math.round((completed / totalDays) * 100) : 0;
 
+  const motivMsg =
+    pct >= 90 ? '🌟 Outstanding!' :
+    pct >= 70 ? '💪 Crushing it!' :
+    pct >= 50 ? '📈 On the rise' :
+    pct >= 30 ? '🌱 Building up' :
+    totalDays > 3 ? '🚀 Just launched' : '';
+
   return (
-    <View style={styles.statsRow}>
-      <View style={styles.statsLeft}>
-        <Text style={[styles.habitNameLarge, { color: colors.text }]}>{habit.name}</Text>
-      </View>
-      <View style={styles.statsRight}>
-        <Text style={[styles.statLine, { color: colors.textSecondary }]}>
-          {completed} of {totalDays} days • {pct}%
+    <View style={styles.statsBlock}>
+      {/* Name + motivational message */}
+      <View style={styles.statsNameRow}>
+        <Text style={[styles.habitNameLarge, { color: colors.text }]} numberOfLines={1} adjustsFontSizeToFit>
+          {habit.name}
         </Text>
-        <Text style={[styles.statLine, { color: colors.textSecondary }]}>
-          {longestStreak} days: longest streak
-        </Text>
-        {currentStreak > 0 && (
-          <Text style={[styles.statLine, { color: colors.tint }]}>
-            🔥 {currentStreak} day current streak
-          </Text>
+        {!!motivMsg && (
+          <Text style={[styles.motivMsg, { color: colors.tint }]}>{motivMsg}</Text>
         )}
+      </View>
+
+      {/* Stat badges */}
+      <View style={styles.statBadges}>
+        <View style={[styles.statBadge, { backgroundColor: habit.color + '18' }]}>
+          <Text style={[styles.statBadgeValue, { color: habit.color }]}>{pct}%</Text>
+          <Text style={[styles.statBadgeSub, { color: colors.muted }]}>{completed}/{totalDays}d</Text>
+        </View>
+        <View style={[styles.statBadge, { backgroundColor: currentStreak > 0 ? '#FF6B0018' : colors.surfaceAlt }]}>
+          <Text style={styles.statBadgeEmoji}>{currentStreak > 0 ? '🔥' : '💤'}</Text>
+          <Text style={[styles.statBadgeValue, { color: currentStreak > 0 ? '#FF6B00' : colors.muted }]}>
+            {currentStreak}
+          </Text>
+          <Text style={[styles.statBadgeSub, { color: colors.muted }]}>streak</Text>
+        </View>
+        <View style={[styles.statBadge, { backgroundColor: longestStreak > 0 ? '#FFD70018' : colors.surfaceAlt }]}>
+          <Text style={styles.statBadgeEmoji}>🏆</Text>
+          <Text style={[styles.statBadgeValue, { color: longestStreak > 0 ? '#B8860B' : colors.muted }]}>
+            {longestStreak}
+          </Text>
+          <Text style={[styles.statBadgeSub, { color: colors.muted }]}>best</Text>
+        </View>
+      </View>
+
+      {/* Progress bar */}
+      <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
+        <View
+          style={[styles.progressFill, { width: `${Math.min(pct, 100)}%`, backgroundColor: habit.color }]}
+        />
       </View>
     </View>
   );
@@ -120,6 +150,47 @@ function MonthDetailModal({
   }, [visible, month, year]);
 
   const todayStr = useMemo(() => toDateStr(new Date()), []);
+
+  // Keep onClose ref fresh so PanResponder closure is never stale
+  const onCloseRef = useRef(onClose);
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
+
+  // Animated translation for drag feedback
+  const panY = useRef(new Animated.Value(0)).current;
+  const panX = useRef(new Animated.Value(0)).current;
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, g) =>
+        (g.dy > 12 && Math.abs(g.dy) > Math.abs(g.dx)) ||
+        (g.dx < -12 && Math.abs(g.dx) > Math.abs(g.dy)),
+      onPanResponderMove: (_, g) => {
+        if (g.dy > 0 && Math.abs(g.dy) > Math.abs(g.dx)) {
+          panY.setValue(g.dy * 0.55);
+          panX.setValue(0);
+        } else if (g.dx < 0 && Math.abs(g.dx) > Math.abs(g.dy)) {
+          panX.setValue(g.dx * 0.55);
+          panY.setValue(0);
+        }
+      },
+      onPanResponderRelease: (_, g) => {
+        const swipeDown = g.dy > 70 || g.vy > 0.6;
+        const swipeLeft = g.dx < -70 || g.vx < -0.6;
+        if (swipeDown || swipeLeft) {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          panY.setValue(0);
+          panX.setValue(0);
+          onCloseRef.current();
+        } else {
+          Animated.parallel([
+            Animated.spring(panY, { toValue: 0, useNativeDriver: true, tension: 80, friction: 10 }),
+            Animated.spring(panX, { toValue: 0, useNativeDriver: true, tension: 80, friction: 10 }),
+          ]).start();
+        }
+      },
+    })
+  ).current;
 
   const { days, stats } = useMemo(() => {
     const daysInMonth = new Date(detailYear, detailMonth + 1, 0).getDate();
@@ -157,7 +228,16 @@ function MonthDetailModal({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={[detailStyles.container, { backgroundColor: colors.background }]}>
+      <Animated.View
+        style={[
+          detailStyles.container,
+          { backgroundColor: colors.background, transform: [{ translateX: panX }, { translateY: panY }] },
+        ]}
+        {...panResponder.panHandlers}
+      >
+        {/* Drag handle — signals swipe-to-dismiss */}
+        <View style={[detailStyles.handle, { backgroundColor: colors.border }]} />
+
         {/* Header */}
         <View style={[detailStyles.header, { borderBottomColor: colors.border }]}>
           <TouchableOpacity onPress={prevDetailMonth} hitSlop={16} style={detailStyles.headerArrow}>
@@ -230,9 +310,7 @@ function MonthDetailModal({
                     style={[
                       detailStyles.dayCell,
                       {
-                        width: SQ,
-                        height: SQ,
-                        backgroundColor: bg,
+                        width: SQ, height: SQ, backgroundColor: bg,
                         borderRadius: SQ * 0.2,
                         borderWidth: isToday ? 2 : 0,
                         borderColor: isToday ? habitColor : 'transparent',
@@ -266,8 +344,9 @@ function MonthDetailModal({
             <View style={[detailStyles.legendSq, { backgroundColor: colors.border }]} />
             <Text style={[detailStyles.legendText, { color: colors.textSecondary }]}>No entry</Text>
           </View>
+          <Text style={[detailStyles.swipeHint, { color: colors.muted }]}>Swipe ↓ or ← to close</Text>
         </View>
-      </View>
+      </Animated.View>
     </Modal>
   );
 }
@@ -275,7 +354,11 @@ function MonthDetailModal({
 const detailStyles = StyleSheet.create({
   container: {
     flex: 1,
-    paddingTop: 60,
+    paddingTop: 48,
+  },
+  handle: {
+    width: 36, height: 4, borderRadius: 2,
+    alignSelf: 'center', marginBottom: SPACING.sm,
   },
   header: {
     flexDirection: 'row',
@@ -302,32 +385,25 @@ const detailStyles = StyleSheet.create({
   statValue: { fontSize: 22, fontWeight: '800' },
   statLabel: { fontSize: 11, fontWeight: '600', marginTop: 2 },
   statDivider: { width: 1, marginVertical: SPACING.xs },
-  grid: {
-    paddingHorizontal: SPACING.md,
-    gap: SPACING.xs,
-  },
-  dayLabelsRow: {
-    flexDirection: 'row',
-    gap: SPACING.xs,
-    marginBottom: SPACING.xs,
-  },
+  grid: { paddingHorizontal: SPACING.md, gap: SPACING.xs },
+  dayLabelsRow: { flexDirection: 'row', gap: SPACING.xs, marginBottom: SPACING.xs },
   dayLabelCell: { alignItems: 'center' },
   dayLabelText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.3 },
   weekRow: { flexDirection: 'row', gap: SPACING.xs },
-  dayCell: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  dayCell: { alignItems: 'center', justifyContent: 'center' },
   dayCellText: { fontSize: 11, fontWeight: '600' },
   legend: {
     flexDirection: 'row',
     gap: SPACING.md,
     paddingHorizontal: SPACING.md,
     paddingTop: SPACING.lg,
+    alignItems: 'center',
+    flexWrap: 'wrap',
   },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   legendSq: { width: 12, height: 12, borderRadius: 3 },
   legendText: { fontSize: 12 },
+  swipeHint: { fontSize: 11, marginLeft: 'auto' },
 });
 
 // ── Year Picker Modal ─────────────────────────────────────────────────────────
@@ -370,30 +446,14 @@ function YearPickerModal({
 }
 
 const yearPickerStyles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', alignItems: 'center' },
   card: {
-    width: 200,
-    borderRadius: BORDER_RADIUS.xl,
-    padding: SPACING.lg,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.2,
-    shadowRadius: 16,
-    elevation: 10,
+    width: 200, borderRadius: BORDER_RADIUS.xl, padding: SPACING.lg,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.2, shadowRadius: 16, elevation: 10,
   },
   title: { fontSize: 16, fontWeight: '700', textAlign: 'center', marginBottom: SPACING.md },
   list: { maxHeight: 240 },
-  item: {
-    paddingVertical: SPACING.sm + 2,
-    paddingHorizontal: SPACING.md,
-    borderRadius: BORDER_RADIUS.md,
-    alignItems: 'center',
-  },
+  item: { paddingVertical: SPACING.sm + 2, paddingHorizontal: SPACING.md, borderRadius: BORDER_RADIUS.md, alignItems: 'center' },
   itemText: { fontSize: 18 },
 });
 
@@ -401,7 +461,6 @@ const yearPickerStyles = StyleSheet.create({
 
 export default function ProgressScreen() {
   const colors = useAppColors();
-  const swipeGesture = useTabSwipe('/progress');
   const { habits, loading } = useHabits();
   const { state: { entriesByDate }, loadEntriesForRange } = useHabitContext();
   const { viewShotRef, captureAndShare } = useSharing();
@@ -451,7 +510,7 @@ export default function ProgressScreen() {
     return total > 0 ? Math.round((completed / total) * 100) : 0;
   }, [entriesByDate, habits]);
 
-  function handleMonthPress(month: number, yr: number) {
+  function handleMonthPress(month: number) {
     setDetailMonth(month);
     setShowMonthDetail(true);
   }
@@ -459,8 +518,7 @@ export default function ProgressScreen() {
   if (loading) return <LoadingSpinner />;
 
   return (
-    <GestureDetector gesture={swipeGesture}>
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+    <SafeAreaView edges={['top']} style={[styles.safe, { backgroundColor: colors.background }]}>
       {habits.length === 0 ? (
         <EmptyState
           icon="📊"
@@ -471,7 +529,7 @@ export default function ProgressScreen() {
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
           {/* Habit selector pills + share button */}
           <View style={styles.pillRowWrap}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRow}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.pillRowScroll} contentContainerStyle={styles.pillRow}>
               {habits.map((h) => {
                 const active = h.id === selectedHabit?.id;
                 return (
@@ -493,7 +551,7 @@ export default function ProgressScreen() {
 
           {selectedHabit && (
             <>
-              {/* Year navigator: ‹ 2026 › */}
+              {/* Year navigator */}
               <View style={styles.statsContainer}>
                 <View style={styles.yearNav}>
                   <TouchableOpacity
@@ -582,7 +640,6 @@ export default function ProgressScreen() {
         colors={colors}
       />
     </SafeAreaView>
-    </GestureDetector>
   );
 }
 
@@ -590,73 +647,43 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   scroll: { paddingBottom: SPACING.xl },
 
-  pillRowWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingRight: SPACING.md,
-  },
-  pillRow: {
-    flex: 1,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.md,
-    gap: SPACING.sm,
-  },
+  pillRowWrap: { flexDirection: 'row', alignItems: 'center', paddingRight: SPACING.md },
+  pillRowScroll: { flex: 1 },
+  pillRow: { paddingHorizontal: SPACING.md, paddingVertical: SPACING.md, gap: SPACING.sm },
   shareBtn: { padding: SPACING.xs },
   pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.xs + 2,
-    borderRadius: BORDER_RADIUS.full,
-    borderWidth: 1,
-    gap: 6,
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: SPACING.md, paddingVertical: SPACING.xs + 2,
+    borderRadius: BORDER_RADIUS.full, borderWidth: 1, gap: 6,
   },
   pillDot: { width: 8, height: 8, borderRadius: 4 },
   pillText: { fontSize: 14, fontWeight: '600' },
 
-  statsContainer: {
-    paddingHorizontal: SPACING.md,
-    paddingBottom: SPACING.md,
-    gap: SPACING.xs,
-  },
-  yearNav: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.sm,
-  },
+  statsContainer: { paddingHorizontal: SPACING.md, paddingBottom: SPACING.md, gap: SPACING.sm },
+  yearNav: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
   yearArrow: { padding: 2 },
   yearArrowText: { fontSize: 22, fontWeight: '400', lineHeight: 26 },
   yearValue: { fontSize: 18, fontWeight: '700', letterSpacing: -0.3 },
 
-  statsRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    gap: SPACING.sm,
-  },
-  statsLeft: { gap: 0 },
-  habitNameLarge: { fontSize: 28, fontWeight: '800', letterSpacing: -0.5 },
-  statsRight: { alignItems: 'flex-end', gap: 2, paddingBottom: 4 },
-  statLine: { fontSize: 12, fontWeight: '500' },
+  // Redesigned HabitStats styles
+  statsBlock: { gap: SPACING.sm },
+  statsNameRow: { flexDirection: 'row', alignItems: 'baseline', gap: SPACING.sm, flexWrap: 'wrap' },
+  habitNameLarge: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5, flexShrink: 1 },
+  motivMsg: { fontSize: 12, fontWeight: '700' },
+  statBadges: { flexDirection: 'row', gap: SPACING.sm },
+  statBadge: { flex: 1, borderRadius: BORDER_RADIUS.md, paddingVertical: SPACING.sm, alignItems: 'center', gap: 1 },
+  statBadgeEmoji: { fontSize: 14 },
+  statBadgeValue: { fontSize: 18, fontWeight: '800' },
+  statBadgeSub: { fontSize: 10, fontWeight: '500' },
+  progressTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
+  progressFill: { height: 6, borderRadius: 3 },
 
-  heatmapContainer: {
-    paddingHorizontal: SPACING.md,
-    paddingBottom: SPACING.md,
-  },
+  heatmapContainer: { paddingHorizontal: SPACING.md, paddingBottom: SPACING.md },
 
-  legend: {
-    flexDirection: 'row',
-    gap: SPACING.md,
-    paddingHorizontal: SPACING.md,
-    paddingBottom: SPACING.lg,
-  },
+  legend: { flexDirection: 'row', gap: SPACING.md, paddingHorizontal: SPACING.md, paddingBottom: SPACING.lg },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   legendSq: { width: 10, height: 10, borderRadius: 2 },
   legendText: { fontSize: 11 },
 
-  shareCardWrap: {
-    alignItems: 'center',
-    paddingTop: SPACING.sm,
-    paddingBottom: SPACING.md,
-  },
+  shareCardWrap: { alignItems: 'center', paddingTop: SPACING.sm, paddingBottom: SPACING.md },
 });

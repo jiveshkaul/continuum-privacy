@@ -4,23 +4,21 @@ import {
   Animated,
   Modal,
   Platform,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { GestureDetector } from 'react-native-gesture-handler';
 import uuid from 'react-native-uuid';
 import { useHabits } from '@/hooks/use-habits';
 import { useHabitContext } from '@/context/HabitContext';
 import { useAppColors } from '@/hooks/use-app-colors';
 import { useAppColorScheme } from '@/hooks/use-app-color-scheme';
-import { useTabSwipe } from '@/hooks/use-tab-swipe';
 import { SPACING, BORDER_RADIUS } from '@/constants/layout';
 import { Habit, CheckInStatus } from '@/types/habit';
 
@@ -146,11 +144,12 @@ interface ActionSheetProps {
   status: CheckInStatus;
   onAction: (status: CheckInStatus) => void;
   onUndo: () => void;
+  onEdit: () => void;
   onClose: () => void;
   colors: ReturnType<typeof useAppColors>;
 }
 
-function ActionSheet({ habit, status, onAction, onUndo, onClose, colors }: ActionSheetProps) {
+function ActionSheet({ habit, status, onAction, onUndo, onEdit, onClose, colors }: ActionSheetProps) {
   if (!habit) return null;
   const isChecked = status !== 'pending';
 
@@ -205,6 +204,13 @@ function ActionSheet({ habit, status, onAction, onUndo, onClose, colors }: Actio
         </>
       )}
 
+      <TouchableOpacity
+        style={[styles.sheetBtn, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
+        onPress={onEdit}
+      >
+        <Text style={[styles.sheetBtnText, { color: colors.text }]}>✏️  Edit Habit</Text>
+      </TouchableOpacity>
+
       <TouchableOpacity style={styles.sheetCancel} onPress={onClose}>
         <Text style={[styles.sheetCancelText, { color: colors.muted }]}>Cancel</Text>
       </TouchableOpacity>
@@ -217,7 +223,6 @@ function ActionSheet({ habit, status, onAction, onUndo, onClose, colors }: Actio
 export default function HabitsScreen() {
   const colors = useAppColors();
   const scheme = useAppColorScheme();
-  const swipeGesture = useTabSwipe('/habits');
   const today = useMemo(() => toDateStr(new Date()), []);
 
   const [selectedDate, setSelectedDate] = useState(today);
@@ -339,8 +344,7 @@ export default function HabitsScreen() {
   const dayLabel = getDayLabel(selectedDate, today);
 
   return (
-    <GestureDetector gesture={swipeGesture}>
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+    <SafeAreaView edges={['top']} style={[styles.safe, { backgroundColor: colors.background }]}>
       {/* Header: ··· menu only */}
       <View style={styles.header}>
         <TouchableOpacity
@@ -474,12 +478,16 @@ export default function HabitsScreen() {
           status={actionStatus}
           onAction={handleAction}
           onUndo={handleUndo}
+          onEdit={() => {
+            const id = actionHabit?.id;
+            setActionHabit(null);
+            if (id) router.push({ pathname: '/habit-form', params: { habit_id: id } });
+          }}
           onClose={() => setActionHabit(null)}
           colors={colors}
         />
       </Modal>
     </SafeAreaView>
-    </GestureDetector>
   );
 }
 

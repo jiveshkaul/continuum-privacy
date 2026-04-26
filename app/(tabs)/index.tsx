@@ -1,17 +1,16 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   Modal,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import uuid from 'react-native-uuid';
-import { GestureDetector } from 'react-native-gesture-handler';
 import { MonthCalendar } from '@/components/calendar/MonthCalendar';
 import { MonthPicker } from '@/components/calendar/MonthPicker';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
@@ -19,7 +18,6 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import { useCalendar } from '@/hooks/use-calendar';
 import { useHabits } from '@/hooks/use-habits';
 import { useHabitContext } from '@/context/HabitContext';
-import { useTabSwipe } from '@/hooks/use-tab-swipe';
 import { SPACING, BORDER_RADIUS } from '@/constants/layout';
 import { useAppColors } from '@/hooks/use-app-colors';
 import { ThemedText } from '@/components/themed-text';
@@ -231,7 +229,6 @@ const pickerStyles = StyleSheet.create({
 export default function HomeScreen() {
   const colors = useAppColors();
   const { checkIn, state: { entriesByDate } } = useHabitContext();
-  const swipeGesture = useTabSwipe('/');
 
   const today = new Date();
   const [year, setYear] = useState(today.getFullYear());
@@ -281,8 +278,7 @@ export default function HomeScreen() {
   if (loading) return <LoadingSpinner />;
 
   return (
-    <GestureDetector gesture={swipeGesture}>
-      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+    <SafeAreaView edges={['top']} style={[styles.safe, { backgroundColor: colors.background }]}>
         {/* Settings icon — top right */}
         <TouchableOpacity
           style={styles.settingsBtn}
@@ -356,8 +352,7 @@ export default function HomeScreen() {
           onClose={() => setShowYearPicker(false)}
           colors={colors}
         />
-      </SafeAreaView>
-    </GestureDetector>
+    </SafeAreaView>
   );
 }
 

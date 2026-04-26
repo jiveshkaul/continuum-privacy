@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { useHabitContext } from '@/context/HabitContext';
-import { CalendarDay, CalendarWeek, CheckInStatus } from '@/types/habit';
+import { CalendarDay, CalendarWeek, CheckInStatus, Habit } from '@/types/habit';
 
 function formatDate(year: number, month: number, day: number): string {
   return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -9,6 +9,23 @@ function formatDate(year: number, month: number, day: number): string {
 function getTodayString(): string {
   const now = new Date();
   return formatDate(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+function isScheduledForDate(habit: Habit, date: Date): boolean {
+  const { frequency } = habit;
+  if (frequency.type === 'daily') return true;
+  if (frequency.type === 'specific_days') {
+    return frequency.days.includes(date.getDay() as 0|1|2|3|4|5|6);
+  }
+  if (frequency.type === 'custom') {
+    const created = new Date(habit.created_at);
+    created.setHours(0, 0, 0, 0);
+    const target = new Date(date);
+    target.setHours(0, 0, 0, 0);
+    const daysDiff = Math.round((target.getTime() - created.getTime()) / 86400000);
+    return daysDiff >= 0 && daysDiff % frequency.interval_days === 0;
+  }
+  return true;
 }
 
 export function useCalendar(year: number, month: number) {
@@ -51,14 +68,19 @@ export function useCalendar(year: number, month: number) {
       const isCurrentMonth = m === month;
       const entries = entriesByDate.get(dateStr) ?? [];
 
-      const habitStatuses = habits.map((habit) => {
-        const entry = entries.find((e) => e.habit_id === habit.id);
-        return {
-          habit,
-          status: (entry?.status ?? 'pending') as CheckInStatus,
-          entry_id: entry?.id ?? null,
-        };
-      });
+      const habitStatuses = habits
+        .filter((habit) => {
+          const entry = entries.find((e) => e.habit_id === habit.id);
+          return isScheduledForDate(habit, current) || entry != null;
+        })
+        .map((habit) => {
+          const entry = entries.find((e) => e.habit_id === habit.id);
+          return {
+            habit,
+            status: (entry?.status ?? 'pending') as CheckInStatus,
+            entry_id: entry?.id ?? null,
+          };
+        });
 
       days.push({
         date: dateStr,
